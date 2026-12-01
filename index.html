@@ -1440,14 +1440,32 @@ function moveItem(it,dir){
   }
   var r=blockRange(i), blk=state.items.slice(r[0],r[1]);
   var ids=blk.map(function(x){ return x.id; });   // the whole subtree moves together
+  // A top-level line at the edge of its section hops over the heading: up lands
+  // it at the bottom of the section above, down at the top of the one below.
+  // Nested lines stay inside their parent.
+  var top=!(it.depth||0);
   if(dir<0){
     var ps=prevSibling(i);
-    if(ps<0) return false;
+    if(ps<0){
+      if(!top) return false;
+      var h=-1;
+      for(var k=i-1;k>=0;k--) if(state.items[k].kind==="head"){ h=k; break; }
+      if(h<0) return false;
+      state.items.splice(r[0],blk.length);
+      spliceIn(h,blk);
+      adoptSection(ids); save(); return true;
+    }
     state.items.splice(r[0],blk.length);
     spliceIn(ps,blk);
   } else {
     var ns=nextSibling(i);
-    if(ns<0) return false;
+    if(ns<0){
+      var hj=r[1];
+      if(!top || hj>=state.items.length || state.items[hj].kind!=="head") return false;
+      state.items.splice(r[0],blk.length);
+      spliceIn(hj-blk.length+1,blk);
+      adoptSection(ids); save(); return true;
+    }
     var nEnd=blockRange(ns)[1];
     state.items.splice(r[0],blk.length);
     spliceIn(nEnd-blk.length,blk);
