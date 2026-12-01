@@ -1965,6 +1965,21 @@ function shorthand(it,t){
 function commitText(it,raw){
   var t=raw.replace(/\s+$/,"");
   var before=it.kind+"|"+it.state;
+  // "## Today" on a top-level line makes it a heading, the same notation the
+  // file stores. Only a line with nothing behind it (no notes, nothing nested)
+  // converts, since a heading carries no properties and nothing indented under it.
+  var hd=/^##\s+(\S.*)$/.exec(t);
+  if(hd && it.kind==="head") t=hd[1];            // a heading's "##" is implied, never stored twice
+  if(hd && it.kind!=="head" && !(it.depth||0) && !it.details){
+    var nx=state.items[state.items.indexOf(it)+1];
+    if(!nx || !(nx.depth||0)){
+      snapshot("making a heading");
+      var fresh=T({kind:"head",text:hd[1],id:it.id});
+      Object.keys(fresh).forEach(function(k){ if(k!=="id") it[k]=fresh[k]; });
+      save();
+      return true;
+    }
+  }
   var m=/^\[([ xX\-])\]\s+(.*)$/.exec(t);
   if(m && it.kind!=="head"){
     it.kind="task";
@@ -2027,6 +2042,8 @@ function onKey(ev,it,node){
     var hard = ev.ctrlKey || ev.metaKey;        // always ends the block
     // plain text keeps you in the same block; a task list wants a new task per Enter
     var soft = !hard && (ev.shiftKey || it.kind==="note");
+    // "## Today" then Enter: the line becomes a heading and a new line opens below
+    if(soft && !ev.shiftKey && /^##\s+\S[^\n]*$/.test(getText(node).replace(/\s+$/,""))) soft=false;
     if(soft){
       ev.preventDefault();
       insertBreak(node);
