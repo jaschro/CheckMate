@@ -333,6 +333,10 @@ pre.raw{margin:10px 0 0;padding:12px;background:var(--surface);border:1px solid 
 .helpbtn{flex:0 0 auto;font-family:var(--mono);font-size:12px;line-height:1;color:var(--ink-3);
   border:1px solid var(--rule);border-radius:50%;width:22px;height:22px;background:var(--surface)}
 .helpbtn:hover{color:var(--accent);border-color:var(--accent)}
+.clearbtn{flex:0 0 auto;font-family:var(--mono);font-size:11.5px;color:var(--ink-3);padding:4px 9px;
+  border:1px solid var(--rule);border-radius:3px;background:var(--surface)}
+.clearbtn:hover{color:var(--accent);border-color:var(--accent)}
+.clearbtn[hidden]{display:none}
 
 /* ---------- shortcut sheet ---------- */
 .sheet[hidden]{display:none!important}
@@ -406,6 +410,7 @@ pre.raw{margin:10px 0 0;padding:12px;background:var(--surface);border:1px solid 
   <button class="addline" data-add="task"><span class="plus">+</span><span>task</span></button>
   <span class="k" id="foothint"></span>
   <span class="spacer"></span>
+  <button class="clearbtn" id="clearbtn" hidden></button>
   <button class="helpbtn" id="helpbtn" aria-label="Shortcuts" title="Shortcuts (?)">?</button>
 </div></div>
 
@@ -986,6 +991,42 @@ function sweep(force){
   }
   if(touched) save();
   return gone.length;
+}
+// The "Clear done" button: everything finished, today's included, that the
+// current filter shows. Same block rule as the sweep - a task goes with what is
+// indented under it, and only when every task in that block is finished.
+function doneBlocks(){
+  var gone=[]; gone.tasks=0;
+  for(var i=0;i<state.items.length;i++){
+    var it=state.items[i];
+    if(it.kind!=="task" || it.state!=="x" || !taskMatches(it)) continue;
+    var end=groupEnd(i), all=true;
+    for(var j=i;j<end;j++){
+      var x=state.items[j];
+      if(x.kind==="task" && x.state!=="x"){ all=false; break; }
+    }
+    if(!all) continue;
+    for(var k=i;k<end;k++){ gone.push(state.items[k].id); if(state.items[k].kind==="task") gone.tasks++; }
+    i=end-1;
+  }
+  return gone;
+}
+function clearDone(){
+  var gone=doneBlocks(), n=gone.tasks;
+  if(!n) return 0;
+  snapshot(n===1 ? "clearing a finished item" : "clearing "+n+" finished items");
+  var out={}; gone.forEach(function(id){ out[id]=1; });
+  state.items=state.items.filter(function(it){ return !out[it.id]; });
+  save();
+  return n;
+}
+function paintClear(){
+  var b=document.getElementById("clearbtn"); if(!b) return;
+  var n=(state.raw||state.settings||state.selecting) ? 0 :
+    doneBlocks().tasks;
+  b.hidden=!n;
+  b.textContent="Clear done ("+n+")";
+  b.title=filtering() ? "Remove the finished items this filter shows" : "Remove every finished item";
 }
 function sweptMsg(n){ return n===1 ? "1 finished item swept" : n+" finished items swept"; }
 
@@ -2671,6 +2712,7 @@ function footHint(){
   else if(state.view!=="doc")    h="Move and indent live in the <b>Document</b> view";
   else                           h="<b>Enter</b> starts the next task \u00b7 <b>Ctrl+Enter</b> ends a text block";
   n.innerHTML=h;
+  paintClear();
 }
 function helpOpen(on){
   var h=document.getElementById("help"); if(!h) return;
@@ -3038,6 +3080,11 @@ document.getElementById("undo").addEventListener("click",undo);
 document.getElementById("selbtn").addEventListener("click",function(){
   if(state.selecting) selExit();
   else { selEnter(); render(); }
+});
+document.getElementById("clearbtn").addEventListener("click",function(){
+  var n=clearDone();
+  render();
+  if(n) toast((n===1 ? "1 finished item cleared" : n+" finished items cleared")+" \u00b7 undo brings them back");
 });
 document.getElementById("helpbtn").addEventListener("click",function(){ helpOpen(); });
 document.getElementById("helpx").addEventListener("click",function(){ helpOpen(false); });
